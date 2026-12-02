@@ -1,6 +1,7 @@
 -- hyprland/looknfeel.lua
 -- Nord look'n'feel overrides for Hyprland.
--- Applied after Omarchy-style defaults; keeps our existing keybindings intact.
+-- Keys verified against locally installed `hyprctl descriptions`.
+-- Omarchy is visual/structural inspiration only; keys are our own.
 
 local nord = require("hyprland.colors")
 
@@ -11,6 +12,10 @@ hl.config({
         gaps_out = 10,
         border_size = 1,
         layout = "dwindle",
+        col = {
+            active_border   = nord.accent,
+            inactive_border = nord.muted,
+        },
     },
 })
 
@@ -21,8 +26,6 @@ hl.config({
         rounding_power = 2.5,
         active_opacity = 1.00,
         inactive_opacity = 0.90,
-        active_border_color = nord.accent,
-        inactive_border_color = nord.muted,
         shadow = {
             enabled = true,
             range = 8,
@@ -42,7 +45,6 @@ hl.config({
 hl.config({
     dwindle = {
         preserve_split = true,
-        pseudotile = true,
     },
 })
 
