@@ -23,6 +23,12 @@ bc=$(c bright_cyan); bb=$(c bright_blue); bm=$(c bright_magenta)
 brd=$(c bright_red); byd=$(c bright_yellow); bgg=$(c bright_green)
 dk=$(c darker_background); lg=$(c lighter_background); db=$(c dark_background)
 
+# Light mode: invert background/foreground so text is dark on light bg
+mode=$(c mode)
+if [[ "$mode" == "light" ]]; then
+    tmp="$bg"; bg="$fg"; fg="$(c background)"
+fi
+
 mkdir -p "$OUT/alacritty" "$OUT/ghostty" "$OUT/kitty" "$OUT/foot" \
          "$OUT/waybar" "$OUT/btop" "$OUT/hypr"
 
