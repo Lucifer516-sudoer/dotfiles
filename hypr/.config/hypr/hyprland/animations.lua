@@ -6,15 +6,15 @@
 
 hl.config({
     general = {
-        gaps_in = 6,
-        gaps_out = 12,
-        border_size = 2,
+        gaps_in = 3,
+        gaps_out = 2,
+        border_size = 1,
         resize_on_border = false,
         allow_tearing = false,
         layout = "dwindle",
     },
     decoration = {
-        rounding = 8,
+        rounding = 0,
         rounding_power = 4,
         active_opacity = 1.00,
         inactive_opacity = 0.92,
@@ -22,7 +22,7 @@ hl.config({
             enabled = true,
             range = 6,
             render_power = 3,
-            color = "rgba(000000CC)",
+            color = "rgb(25, 28, 35)", -- nord background #191c23,
         },
         blur = {
             enabled = true,

@@ -1,15 +1,15 @@
 @import "colors.css";
 
 /* Local palette for temperature states */
-@define-color temp_ok #a6e3a1;
-@define-color temp_critical #f38ba8;
-@define-color temp_critical_text #ffffff;
+@define-color temp_ok #a3be8c;
+@define-color temp_critical #bf616a;
+@define-color temp_critical_text #d8dee9;
 
 /* ---------- Base ---------- */
 
 * {
     border: none;
-    border-radius: 0;
+    border-radius: 0px;
     min-height: 0;
     font-family: "JetBrainsMono Nerd Font";
     font-size: 14px;
@@ -25,7 +25,7 @@ tooltip {
     background: @background;
     color: @foreground;
     border: 1px solid @outline;
-    border-radius: 10px;
+    border-radius: 0px;
 }
 
 tooltip label {
@@ -39,19 +39,19 @@ tooltip label {
 #clock.time {
     background: alpha(@module_bg, 0.94);
     border: 1px solid alpha(@outline, 0.35);
-    border-radius: 11px;
+    border-radius: 0px;
 }
 
 .modules-left,
 .modules-right {
     color: @module_fg;
-    margin: 6px 8px;
+    margin: 0px 0px 3px;
     padding: 0 6px;
 }
 
 .modules-center {
     background: transparent;
-    margin: 6px 0;
+    margin: 0px 0 3px;
 }
 
 /* ---------- Modules ---------- */
@@ -60,14 +60,14 @@ tooltip label {
 #network,
 #pulseaudio,
 #tray {
-    padding: 0 11px;
+    padding: 0 10px;
 }
 
 #custom-launcher {
     min-width: 30px;
     margin: 3px 5px 3px 0;
     padding: 0 2px;
-    border-radius: 8px;
+    border-radius: 0px;
     background: @primary_container;
     color: @on_primary_container;
     font-size: 17px;
@@ -129,7 +129,7 @@ tooltip label {
     padding: 0;
     color: transparent;
     font-size: 0;
-    border-radius: 999px;
+    border-radius: 0px;
     background: alpha(@muted, 0.32);
     transition:
         min-width 160ms ease,
