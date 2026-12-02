@@ -9,7 +9,7 @@ hl.curve("default", { type = "bezier", points = { { 0.22, 1.00 }, { 0.36, 1.00 }
 hl.curve("smoothInOut", { type = "bezier", points = { { 0.40, 0.00 }, { 0.20, 1.00 } } })
 hl.curve("quick", { type = "bezier", points = { { 0.16, 0.84 }, { 0.44, 1.00 } } })
 hl.curve("pop", { type = "bezier", points = { { 0.20, 1.00 }, { 0.30, 1.00 } } })
-hl.curve("spring", { type = "spring", damping = 18, stiffness = 200 })
+hl.curve("spring", { type = "spring", mass = 1.0, damping = 18, stiffness = 200 })
 -- "linear" is a builtin curve name in Hyprland; no need to redefine it.
 
 -- Animation rules — enabled and snappy for a lively, riced feel
@@ -17,7 +17,7 @@ hl.animation({ leaf = "global",        enabled = true, speed = 10.0, bezier = "d
 hl.animation({ leaf = "border",        enabled = true, speed = 6.0,  bezier = "smoothInOut" })
 hl.animation({ leaf = "windows",       enabled = true, speed = 7.0,  bezier = "smoothInOut" })
 hl.animation({ leaf = "windowsIn",     enabled = true, speed = 6.0,  bezier = "pop",       style = "popin 90%" })
-hl.animation({ leaf = "windowsOut",    enabled = true, speed = 4.0,  bezier = "spring",    style = "popout 90%" })
+hl.animation({ leaf = "windowsOut",    enabled = true, speed = 4.0,  bezier = "smoothInOut" })
 hl.animation({ leaf = "fadeIn",        enabled = true, speed = 2.0,  bezier = "quick" })
 hl.animation({ leaf = "fadeOut",       enabled = true, speed = 2.0,  bezier = "quick" })
 hl.animation({ leaf = "fade",          enabled = true, speed = 4.0,  bezier = "smoothInOut" })
