@@ -1,31 +1,31 @@
 gui:
   theme:
     activeBorderColor:
-      - blue
+      - '#8fbcbb'
       - bold
     inactiveBorderColor:
-      - white
+      - '#4c566a'
     optionsTextColor:
-      - blue
+      - '#d8dee9'
     selectedLineBgColor:
-      - default # set to `default` to have no background colour
-    selectedRangeBgColor:
       - default
+    selectedRangeBgColor:
+      - '#3b4252'
     cherryPickedCommitBgColor:
-      - cyan
+      - '#88c0d0'
     cherryPickedCommitFgColor:
-      - blue
+      - '#191c23'
     unstagedChangesColor:
-      - red
+      - '#bf616a'
 
-  showFileTree: true # for rendering changes files in a tree format
-  showListFooter: false # for seeing the '5 of 20' message in list panels
+  showFileTree: true
+  showListFooter: false
   showRandomTip: false
-  showBottomLine: false # for hiding the bottom information line (unless it has important information to tell you)
+  showBottomLine: false
   showCommandLog: true
   showIcons: true
 
 disableStartupPopups: true
-notARepository: 'skip' # one of: 'prompt' | 'create' | 'skip'
+notARepository: 'skip'
 os:
-  editCommand: 'nvim' 
+  editCommand: 'nvim'
