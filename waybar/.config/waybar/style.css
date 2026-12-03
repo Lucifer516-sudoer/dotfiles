@@ -1,4 +1,4 @@
-@import "colors.css";
+@import "/home/lucifer/.local/state/dotfiles/theme/waybar/colors.css";
 
 /* Local palette for temperature states */
 @define-color temp_ok #a3be8c;

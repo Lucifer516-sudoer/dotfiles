@@ -48,3 +48,6 @@ awww img "$WALL" \
 
 
 matugen image "$WALL"
+
+# Apply wallpaper colors to all riced apps
+matugen-apply.sh "$WALL" 2>/dev/null || true
