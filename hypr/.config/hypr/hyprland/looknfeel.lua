@@ -8,8 +8,8 @@ local nord = require("hyprland.colors")
 -- General gaps & borders
 hl.config({
     general = {
-        gaps_in = 5,
-        gaps_out = 10,
+        gaps_in = 1,
+        gaps_out = 1,
         border_size = 1,
         layout = "dwindle",
         col = {
@@ -22,7 +22,7 @@ hl.config({
 -- Decoration: Nord rounded corners, Nord active/inactive borders
 hl.config({
     decoration = {
-        rounding = 8,
+        rounding = 1,
         rounding_power = 2.5,
         active_opacity = 1.00,
         inactive_opacity = 0.90,

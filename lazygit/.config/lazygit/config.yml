@@ -1,22 +1,22 @@
 gui:
   theme:
     activeBorderColor:
-      - '#8fbcbb'
+      - '#ffb3ac'
       - bold
     inactiveBorderColor:
-      - '#4c566a'
+      - '#534341'
     optionsTextColor:
-      - '#d8dee9'
+      - '#f1dedc'
     selectedLineBgColor:
       - default
     selectedRangeBgColor:
-      - '#3b4252'
+      - '#1a1110'
     cherryPickedCommitBgColor:
-      - '#88c0d0'
+      - '#ffb3ac'
     cherryPickedCommitFgColor:
-      - '#191c23'
+      - '#1a1110'
     unstagedChangesColor:
-      - '#bf616a'
+      - '#ffb4ab'
 
   showFileTree: true
   showListFooter: false
