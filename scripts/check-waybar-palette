@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# check-waybar-palette — guard against the "waybar is see-through" bug.
+#
+# GTK CSS resolves an undefined @color reference to *transparent* and silently
+# drops the whole declaration (verified: background: alpha(@missing, 0.9) →
+# Gdk.RGBA(0,0,0,0)). So a palette that is missing names used by style.css
+# makes the bar, its borders and the active-workspace pill vanish rather than
+# error. This script fails when style.css references a colour the generated
+# palette does not define.
+#
+# Usage: scripts/check-waybar-palette [style.css] [colors.css]
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+STYLE="${1:-$HERE/../waybar/.config/waybar/style.css}"
+PALETTE="${2:-$HOME/.local/state/dotfiles/theme/waybar/colors.css}"
+
+[[ -f "$STYLE" ]]   || { echo "missing stylesheet: $STYLE" >&2; exit 1; }
+[[ -f "$PALETTE" ]] || { echo "missing palette: $PALETTE" >&2; exit 1; }
+
+# Names the stylesheet defines itself, plus CSS at-rules that look like @names.
+local_ignores="import|define-color|keyframes|media|charset"
+
+refs=$(grep -oE '@[a-zA-Z_][a-zA-Z0-9_-]*' "$STYLE" \
+       | sed 's/^@//' \
+       | grep -vE "^($local_ignores)$" \
+       | sort -u)
+
+defined=$(grep -oE '@define-color[[:space:]]+[a-zA-Z0-9_-]+' "$PALETTE" \
+          | awk '{print $2}' | sort -u)
+
+# Colours declared inside the stylesheet itself are self-contained.
+self=$(grep -oE '@define-color[[:space:]]+[a-zA-Z0-9_-]+' "$STYLE" \
+       | awk '{print $2}' | sort -u)
+
+missing=$(comm -23 <(printf '%s\n' "$refs") <(printf '%s\n%s\n' "$defined" "$self" | sort -u))
+
+if [[ -n "$missing" ]]; then
+    echo "FAIL: style.css references colours the palette does not define:" >&2
+    printf '  @%s\n' $missing >&2
+    echo "  palette: $PALETTE" >&2
+    echo "  Fix: emit these names from scripts/matugen-apply.sh and scripts/theme-gen." >&2
+    exit 1
+fi
+
+echo "OK: all $(printf '%s\n' "$refs" | wc -l) colour references in style.css are defined"

@@ -40,3 +40,32 @@ scripts/
 | Decision | Alternative considered | Why rejected |
 |----------|----------------------|--------------|
 | Prefix `C-b` (tmux default) | `None` (no prefix) | `None` removed all prefix-bound tmux commands, making tmux effectively unusable; `C-b` restores usability while keeping all `M-` shortcuts |
+
+---
+
+# Decisions: Waybar palette & bar surface
+
+**Problem:** the bar rendered see-through regardless of theme. GTK CSS resolves an
+undefined `@color` reference to **transparent** and silently drops the whole
+declaration (verified with `Gtk.CssProvider` + `get_property`: `background:
+alpha(@module_bg, 0.94)` → `Gdk.RGBA(0,0,0,0)`). `style.css` referenced 9 Material
+role names (`module_bg`, `module_fg`, `outline`, `primary`, `primary_container`,
+`on_primary_container`, `secondary`, `tertiary`, `error`) that the generated
+palette did not define, so the bar background, borders, launcher pill and the
+active-workspace pill all vanished.
+
+| Decision | Alternative considered | Why rejected |
+|----------|----------------------|--------------|
+| One palette *contract*: the generated `theme/waybar/colors.css` must define every `@name` `style.css` uses | Keep two vocabularies (generic ANSI names vs Material roles) | The mismatch was the bug; it silently re-breaks on every re-theme |
+| Both writers (`scripts/matugen-apply.sh`, `scripts/theme-gen`) emit the same full role list | Single writer | `theme-gen` (static Nord) and `matugen-apply.sh` (wallpaper-derived) are both legitimate entry points; both must produce the same contract |
+| `scripts/check-waybar-palette` fails the build when a referenced name is undefined | Rely on visual inspection | The failure mode is invisible in logs — GTK emits no warning — so only an explicit check catches it |
+| matugen's `config.toml` template writes to `~/.local/state/dotfiles/theme/waybar/colors.css` | Keep writing `~/.config/waybar/colors.css` | `~/.config/waybar` is a symlink into the repo, so matugen was clobbering a tracked file with a third name set; the state dir is the generated-output location style.css imports |
+| `waybar/.config/waybar/colors.css` kept as a one-line `@import` shim | Delete it | Nothing imports it today, but it documents where the palette lives and survives a re-stow |
+| Bar surface is translucent (`alpha(@background, 0.45)`, pills `alpha(@module_bg, 0.72)`) + Hyprland `layerrule blur` | Opaque solid strip | User chose frosted glass; without the layer rule translucency just shows an unblurred wallpaper and reads as washed-out |
+| `hl.layer_rule{ name, match = { namespace = "^waybar$" }, blur, ignore_alpha = 0.2 }` with `ignore_alpha` | `blur` alone | `ignore_alpha` keeps the fully transparent gaps between the left/centre/right pills unblurred, so only real surfaces get glass |
+
+## Verified
+- `namespace: waybar` confirmed via `hyprctl layers`; `hl.layer_rule` fields verified
+  against `/usr/share/hypr/stubs/hl.meta.lua` (`HL.LayerRuleSpec`).
+- `scripts/check-waybar-palette` fails on the old palette (9 missing names) and passes
+  on the regenerated one; `hyprctl reload` reports no config errors.

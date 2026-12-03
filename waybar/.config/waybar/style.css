@@ -17,7 +17,9 @@
 }
 
 window#waybar {
-    background: transparent;
+    /* Translucent shell: Hyprland blurs the wallpaper behind it
+       (layer rule "waybar-blur" in hyprland/layer_rules.lua). */
+    background: alpha(@background, 0.45);
     color: @foreground;
 }
 
@@ -37,8 +39,8 @@ tooltip label {
 .modules-left,
 .modules-right,
 #clock.time {
-    background: alpha(@module_bg, 0.94);
-    border: 1px solid alpha(@outline, 0.35);
+    background: alpha(@module_bg, 0.72);
+    border: 1px solid alpha(@outline, 0.45);
     border-radius: 0px;
 }
 
@@ -50,6 +52,7 @@ tooltip label {
 }
 
 .modules-center {
+    /* keep the clock pill readable without a second stacked surface */
     background: transparent;
     margin: 0px 0 3px;
 }

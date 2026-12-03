@@ -3,8 +3,11 @@ fallback_color = "#7aa2f7"
 prefer = "saturation"
 
 [templates.waybar]
-input_path = "./templates/waybar-colors.css.tmpl"
-output_path = "~/.config/waybar/colors.css"
+# Writes into the generated theme dir (NOT ~/.config/waybar, which is
+# stow-managed) — style.css @imports this path. Keep in sync with
+# scripts/matugen-apply.sh, the other writer of this file.
+input_path = "~/.config/matugen/templates/waybar-colors.css.tmpl"
+output_path = "~/.local/state/dotfiles/theme/waybar/colors.css"
 post_hook = "pkill -SIGUSR2 waybar || true"
 
 [templates.rofi-wallpaper]
