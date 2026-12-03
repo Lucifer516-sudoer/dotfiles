@@ -24,7 +24,7 @@ Make tmux look cohesive and polished ("riced") across all session configs (works
 - accent: #8FBCBB (nord4), cyan: #88C0D0 (nord5), green: #A3BE8C, yellow: #EBCB8B, red: #BF616A
 
 ## Design
-- `tmux.conf`: single base config — settings (prefix None, vi keys, mouse, base-index 1, escape-time 0, focus-events, truecolor/undercurl overrides) + riced styles (status, windows, panes, messages, copy mode, clock)
+- `tmux.conf`: single base config — settings (prefix C-b for usability, vi keys, mouse, base-index 1, escape-time 0, focus-events, truecolor/undercurl overrides) + riced styles (status, windows, panes, messages, copy mode, clock)
 - Status bar (top): left = session pill ( #S + window count); centre = window list; right = attached count + time pill (󰥔 %R)
 - Current window: bright pill with ; other windows: muted 
 - Pane borders: muted inactive / accent active
