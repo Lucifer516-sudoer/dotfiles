@@ -1,38 +1,43 @@
-# Spec: Rice tmux session
+# Spec: QML intellisense for QuickShell in VS Code
 
 ## Goal
-Make tmux look cohesive and polished ("riced") across all session configs (workspace, terminal, tor), using the established Nord palette already used by alacritty/nvim in this dotfiles repo.
+Give VS Code language intellisense (completion, hover docs, go-to-definition) for QuickShell QML types (`PanelWindow`, `NotificationServer`, `Mpris`, `BluetoothAdapter`, and every Quickshell module) when editing QML files under `mshell/.config/quickshell/`, via the QML Language Server extension consuming QuickShell's shipped `.qmltypes` files.
 
 ## Users
-- lucifer (single-user dotfiles)
+- lucifer (single-user dotfiles; edits `mshell/.config/quickshell/*.qml`)
 
 ## Constraints
-- tmux 3.8 (modern; truecolor, undercurl, strftime in status supported)
-- JetBrainsMono Nerd Font installed → Nerd Font icons safe to use
-- No tpm plugins installed (~/.tmux/plugins missing) → plugin lines must not break startup
-- Existing keybindings in workspace.conf / tor.conf must keep working
-- No main tmux.conf currently exists (deleted in git); terminal.conf/tor.conf source a missing `~/.config/tmux/tmux.conf`
+- VS Code OSS, config stowed from `vscode/.config/vscode/` to `~/.config/vscode/`
+- Extension list source of truth: `vscode/extensions.txt`
+- QuickShell QML modules installed system-wide at `/usr/lib/qt6/qml/Quickshell`, each with `qmldir` + `.qmltypes`
+- No secrets, no network calls, no CI, no container
+- "Nothing less, nothing more": only editor config for QML intellisense; no new tooling, no package installs, no changes to `shell.qml`
 
 ## Non-goals
-- Installing tpm plugins
-- Changing terminal emulators or shell
-- Multi-user or server concerns
+- Installing the extension automatically via CLI (install manually from `extensions.txt`)
+- Formatting/linting QML, or a QML debugger
+- Generating `.qmltypes` (QuickShell already ships them)
+- Changing how QuickShell runs or is packaged
+- Multi-machine portability beyond this workstation (absolute path is fine)
 
-## Palette (Nord, from alacritty/colors.toml + existing tmux dark bg)
-- bg: #191C24 (existing tmux dark status bg), surface: #3B4252
-- fg: #D8DEE9, muted: #434C5E
-- accent: #8FBCBB (nord4), cyan: #88C0D0 (nord5), green: #A3BE8C, yellow: #EBCB8B, red: #BF616A
+## Config model
+- `vscode/extensions.txt`: append `darealshinji.qml-vscode`
+- `vscode/.config/vscode/settings.json`: add QML Language Server settings
+  - `qml.qmlImportPaths: ["/usr/lib/qt6/qml/Quickshell"]`
+  - `qml.qmlTypesPaths: ["/usr/lib/qt6/qml/Quickshell"]`
+  - `kiroAgent.configureMCP` lives in `./.vscode/settings.json` (repo workspace settings), not in this stowed user settings file — out of scope for this change, nothing to preserve here
 
-## Design
-- `tmux.conf`: single base config — settings (prefix C-b for usability, vi keys, mouse, base-index 1, escape-time 0, focus-events, truecolor/undercurl overrides) + riced styles (status, windows, panes, messages, copy mode, clock)
-- Status bar (top): left = session pill ( #S + window count); centre = window list; right = attached count + time pill (󰥔 %R)
-- Current window: bright pill with ; other windows: muted 
-- Pane borders: muted inactive / accent active
-- Add: `M-x` session chooser (choose-tree -Zs), `M-R` config reload with display message
-- `terminal.conf`, `tor.conf`, `workspace.conf`: source `tmux.conf` then add their own bindings/status overrides
+## Edge cases
+- If QuickShell is reinstalled elsewhere, paths go stale — user updates settings.json
+- Extension must be installed manually before settings take effect
+- `.qmltypes` provide types; `qmldir` alone would also work but types give hover docs
 
 ## Acceptance criteria
-- `tmux -f ~/.config/tmux/tmux.conf start-server` parses without error
-- `show-options -g` reflects the new status styles
-- Existing bindings still present in workspace.conf/tor.conf
-- Committed as its own concern (not bundled with pre-existing unrelated modifications)
+- `darealshinji.qml-vscode` present in `vscode/extensions.txt`
+- `settings.json` contains both QML path settings pointing at `/usr/lib/qt6/qml/Quickshell`
+- Existing `kiroAgent.configureMCP` setting preserved
+- After stowing + installing the extension + opening `mshell/.config/quickshell/shell.qml`: `PanelWindow`, `NotificationServer`, `Mpris.players`, `BluetoothAdapter.name` complete and show hover info
+- Committed as its own concern (QML/vscode only)
+
+---
+Reply "approved" to proceed to design/plan, or request changes.

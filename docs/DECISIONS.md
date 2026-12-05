@@ -69,3 +69,21 @@ active-workspace pill all vanished.
   against `/usr/share/hypr/stubs/hl.meta.lua` (`HL.LayerRuleSpec`).
 - `scripts/check-waybar-palette` fails on the old palette (9 missing names) and passes
   on the regenerated one; `hyprctl reload` reports no config errors.
+
+---
+
+# Decisions: QML intellisense for QuickShell
+
+| Decision | Alternative considered | Why rejected |
+|----------|----------------------|--------------|
+| `darealshinji.qml-vscode` on VS Code OSS | Other QML extensions | Best maintained QML Language Server extension; reads shipped `.qmltypes` |
+| Absolute path `/usr/lib/qt6/qml/Quickshell` | Env var `$QUICKSHELL_QML_DIR` | Confirmed on this workstation; spec allows absolute path; simpler |
+| `extensions.txt` + `settings.json` committed | CLI install script | `extensions.txt` is existing source of truth; install manually (spec non-goal) |
+| Configure at category level (`vscode/.config/vscode/settings.json`) | Per-workspace `.vscode/settings.json` | Single-user dotfiles; category config applies everywhere |
+| `kiroAgent.configureMCP` out of scope | Merge/replace settings.json | That key lives in `./.vscode/settings.json` (repo workspace settings), not in the stowed `vscode/.config/vscode/settings.json` being modified; nothing to preserve in this file |
+
+## Verification checklist
+- [ ] `darealshinji.qml-vscode` appended to `vscode/extensions.txt`
+- [ ] `qml.qmlImportPaths` and `qml.qmlTypesPaths` set in `settings.json`
+- [ ] `kiroAgent.configureMCP` preserved
+- [ ] Extension installed manually; `shell.qml` opens with Quickshell completions + hover

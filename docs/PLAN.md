@@ -1,10 +1,20 @@
-# Plan: Rice tmux session
+# Plan: QML intellisense for QuickShell
 
-Status: complete (committed as `3cf3d32`, tmux-only concern).
+Status: in progress
 
-1. ✅ Create `tmux/.config/tmux/tmux.conf` — base config with Nord riced styles + core settings + new bindings (M-x session chooser, M-R reload). Prefix set to `C-b` (was `None`, which made tmux unusable).
-2. ✅ Update `terminal.conf` — source tmux.conf, keep a clean status bar override.
-3. ✅ Update `tor.conf` — source tmux.conf, keep tor bindings + tor status override.
-4. ✅ Update `workspace.conf` — source tmux.conf, keep program bindings, remove duplicated style block (~60 lines removed).
-5. ✅ Verify: parse-check each conf with `tmux -f <conf> start-server` + `show-options -g`; attach smoke test if a display is available.
-6. ✅ Commit tmux changes only (unrelated fuzzel/ghostty/hypr/theme-gen edits left unstaged).
+Tasks (each verifiable):
+
+1. ✅ `docs/SPEC.md` — goals, non-goals, config model, acceptance criteria (approved)
+2. ✅ `docs/DECISIONS.md` — record extension, path, install method, existing-key preservation
+3. `vscode/extensions.txt` — append `darealshinji.qml-vscode`
+   - Test: `grep -q "darealshinji.qml-vscode" vscode/extensions.txt`
+4. `vscode/.config/vscode/settings.json` — add `qml.qmlImportPaths` and `qml.qmlTypesPaths` pointing at `/usr/lib/qt6/qml/Quickshell`, keep `kiroAgent.configureMCP`
+   - Test: JSON parses; both QML keys present with `/usr/lib/qt6/qml/Quickshell`; no existing keys removed or reordered
+5. Verify QuickShell `.qmltypes` exist for imported modules (Bluetooth, Services.Mpris, Services.Notifications)
+   - Test: `ls /usr/lib/qt6/qml/Quickshell/Bluetooth/*.qmltypes /usr/lib/qt6/qml/Quickshell/Services/Mpris/*.qmltypes /usr/lib/qt6/qml/Quickshell/Services/Notifications/*.qmltypes`
+6. Manual step (documented, not scripted): install `darealshinji.qml-vscode` in VS Code OSS
+   - Test: `code --list-extensions | grep darealshinji.qml-vscode` (optional, user-performed)
+7. Commit as its own concern (QML/vscode only); do not bundle unrelated changes
+   - Test: `git status --short` shows only `vscode/` + `docs/` files
+
+Done = intellisense works for Quickshell types in `shell.qml` after stow + extension install.
