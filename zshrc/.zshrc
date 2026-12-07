@@ -37,3 +37,7 @@ export PATH="$PATH:/home/lucifer/.turso"
 
 # opencode
 export PATH=/home/lucifer/.opencode/bin:$PATH
+
+
+# Starship
+export STARSHIP_CONFIG="$HOME/.local/state/dotfiles/theme/starship.toml"
