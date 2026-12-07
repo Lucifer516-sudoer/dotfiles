@@ -17,3 +17,7 @@ output_path = "~/.config/rofi/wallpaper.rasi"
 [templates.fuzzel]
 input_path = "~/.config/matugen/templates/fuzzel.ini"
 output_path = "~/.config/fuzzel/fuzzel.ini"
+
+[templates.starship]
+input_path = "~/.config/matugen/templates/starship.toml.tmpl"
+output_path = "~/.local/state/dotfiles/theme/starship.toml"
