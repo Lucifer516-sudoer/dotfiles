@@ -7,13 +7,33 @@ IPC_TIMEOUT_SECONDS=1
 SHUTDOWN_SAFETY_MARGIN_SECONDS=0.25
 RELEVANT_EVENTS="activewindow activewindowv2 changefloatingmode closewindow createworkspace createworkspacev2 destroyworkspace destroyworkspacev2 focusedmon focusedmonv2 fullscreen movewindow movewindowv2 moveworkspace moveworkspacev2 monitoradded monitoraddedv2 monitorremoved monitorremovedv2 openwindow renameworkspace workspace workspacev2"
 INHIBITOR_PID=""
-PRODUCER_PID=""
+HYPR_PID=""
+HYPR_OPEN=0
+HYPR_STARTED_AT=0
+HYPR_RESTART_AT=0
+HYPR_BACKOFF=0.5
+LOGIN_PID=""
+LOGIN_OPEN=0
+LOGIN_STARTED_AT=0
+LOGIN_RESTART_AT=0
+LOGIN_BACKOFF=0.5
+HYPR_SOCKET=""
+HYPR_FIFO=""
+LOGIND_FIFO=""
+PRODUCER_DIR=""
 SNAPSHOT_PATH=""
+CAPTURE_DIRTY=0
+CAPTURE_DEADLINE=""
+SHUTDOWN_PENDING=0
+SESSION_TOUCHED=0
+DEBOUNCE_SECONDS=0.5
 
 log_msg() {
   local level="$1"
   shift
-  printf '%s %s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$level" "$*" >&2
+  local msg
+  msg=$(printf '%s' "$*" | tr -d '\001-\037\177')
+  printf '%s %s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$level" "$msg" >&2
 }
 log_info() { log_msg INFO "$@"; }
 log_warn() { log_msg WARN "$@"; }
@@ -42,7 +62,11 @@ _private_directory() {
     log_error "unsafe snapshot directory: $path"
     return 1
   fi
-  mkdir -p "$path" || return 1
+  (umask 077; mkdir -p "$path") || return 1
+  if [[ -L "$path" ]]; then
+    log_error "unsafe snapshot directory: $path"
+    return 1
+  fi
   if [[ ! -d "$path" ]]; then
     log_error "unsafe snapshot directory: $path"
     return 1
@@ -71,19 +95,19 @@ write_snapshot() {
   fi
   local tmp
   tmp=$(mktemp "$dir/.snapshot-XXXXXX") || return 1
-  chmod 600 "$tmp" || { rm -f "$tmp"; return 1; }
+  chmod 600 "$tmp" || { rm -f -- "$tmp"; return 1; }
   if ! printf '%s\n' "$payload" >"$tmp"; then
-    rm -f "$tmp"
+    rm -f -- "$tmp"
     return 1
   fi
   sync "$tmp" 2>/dev/null || sync 2>/dev/null || true
   if deadline_passed "$deadline"; then
     log_error "snapshot deadline exceeded"
-    rm -f "$tmp"
+    rm -f -- "$tmp"
     return 1
   fi
-  if ! mv -f "$tmp" "$path"; then
-    rm -f "$tmp"
+  if ! mv -f -- "$tmp" "$path"; then
+    rm -f -- "$tmp"
     return 1
   fi
   return 0
@@ -92,21 +116,33 @@ write_snapshot() {
 clear_snapshot_eligibility() {
   local path="$1" deadline="${2:-}"
   [[ -e "$path" || -L "$path" ]] || return 0
+  if [[ -L "$path" || ! -f "$path" ]]; then
+    log_warn "Discarding unsafe snapshot at $path"
+    rm -f -- "$path"
+    return 0
+  fi
+  local owner
+  owner=$(stat -c %u "$path" 2>/dev/null) || return 1
+  if [[ "$owner" != "$(id -u)" ]]; then
+    log_warn "Discarding unsafe snapshot at $path"
+    rm -f -- "$path"
+    return 0
+  fi
   local raw
-  if ! raw=$(cat "$path" 2>/dev/null); then
+  if ! raw=$(cat -- "$path" 2>/dev/null); then
     log_warn "Discarding invalid snapshot at $path"
-    rm -f "$path"
+    rm -f -- "$path"
     return 0
   fi
   if ! jq -e 'type == "object" and .version == 1 and (.eligible | type == "boolean") and (.clients | type == "array")' <<<"$raw" >/dev/null 2>&1; then
     log_warn "Discarding invalid snapshot at $path: unsupported schema"
-    rm -f "$path"
+    rm -f -- "$path"
     return 0
   fi
   local cleared
-  cleared=$(jq -c '.eligible = false' <<<"$raw") || { rm -f "$path"; return 1; }
+  cleared=$(jq -c '.eligible = false' <<<"$raw") || { rm -f -- "$path"; return 1; }
   if ! write_snapshot "$cleared" "$path" "$deadline"; then
-    rm -f "$path"
+    rm -f -- "$path"
     return 1
   fi
   return 0
@@ -116,9 +152,10 @@ desktop_directories() {
   local data_home="${XDG_DATA_HOME:-${HOME:-}/.local/share}"
   local data_dirs="${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
   printf '%s\n' "$data_home/applications"
+  local -a data_dir_list=()
+  IFS=: read -ra data_dir_list <<<"$data_dirs"
   local dir
-  local IFS=:
-  for dir in $data_dirs; do
+  for dir in "${data_dir_list[@]}"; do
     [[ -n "$dir" ]] && printf '%s\n' "$dir/applications"
   done
 }
@@ -146,45 +183,75 @@ desktop_entry_value() {
     }' "$file" 2>/dev/null
 }
 
-resolve_desktop_id() {
-  local app_class="${1:-}"
-  [[ -n "$app_class" ]] || return 0
-  local sought="${app_class,,}"
-  local matches=() seen=()
-  local dir path rel desktop_id base stem wm_class already s
+DESKTOP_INDEX_LOADED=0
+declare -A DESKTOP_CLASS_INDEX=()
+declare -A DESKTOP_CLASS_AMBIGUOUS=()
+declare -A DESKTOP_CLASS_AMBIG_LIST=()
+
+# Build the class -> desktopId index once per process (cached resolution).
+load_desktop_index() {
+  [[ $DESKTOP_INDEX_LOADED -eq 1 ]] && return 0
+  DESKTOP_INDEX_LOADED=1
+  local -A seen_ids=()
+  local dir path rel desktop_id base stem wm_class key existing
   while IFS= read -r dir; do
     [[ -d "$dir" ]] || continue
     while IFS= read -r path; do
       [[ -n "$path" ]] || continue
       rel="${path#"$dir"/}"
       desktop_id="${rel//\//-}"
-      already=0
-      for s in "${seen[@]:-}"; do
-        [[ "$s" == "$desktop_id" ]] && { already=1; break; }
-      done
-      [[ $already -eq 1 ]] && continue
-      seen+=("$desktop_id")
+      [[ -n "${seen_ids[$desktop_id]:-}" ]] && continue
+      seen_ids[$desktop_id]=1
+      if [[ "$desktop_id" == -* || "$desktop_id" == .* ]] || ! [[ "$desktop_id" =~ ^[A-Za-z0-9._-]+$ ]]; then
+        continue
+      fi
       base="${path##*/}"
       stem="${base%.desktop}"
       wm_class=$(desktop_entry_value "$path" StartupWMClass)
-      if [[ "${stem,,}" == "$sought" || "${wm_class,,}" == "$sought" ]]; then
-        matches+=("$desktop_id")
-      fi
+      for key in "${stem,,}" "${wm_class,,}"; do
+        [[ -n "$key" ]] || continue
+        if [[ -n "${DESKTOP_CLASS_AMBIGUOUS[$key]:-}" ]]; then
+          case ",${DESKTOP_CLASS_AMBIG_LIST[$key]}," in
+            *",$desktop_id,"*) ;;
+            *) DESKTOP_CLASS_AMBIG_LIST[$key]="${DESKTOP_CLASS_AMBIG_LIST[$key]},$desktop_id" ;;
+          esac
+        elif [[ -n "${DESKTOP_CLASS_INDEX[$key]:-}" ]]; then
+          existing="${DESKTOP_CLASS_INDEX[$key]}"
+          if [[ "$existing" != "$desktop_id" ]]; then
+            DESKTOP_CLASS_AMBIGUOUS[$key]=1
+            DESKTOP_CLASS_AMBIG_LIST[$key]="$existing,$desktop_id"
+          fi
+        else
+          DESKTOP_CLASS_INDEX[$key]="$desktop_id"
+        fi
+      done
     done < <(find "$dir" -type f -name '*.desktop' 2>/dev/null | sort)
   done < <(desktop_directories)
-  if [[ ${#matches[@]} -eq 1 ]]; then
-    printf '%s\n' "${matches[0]}"
-  elif [[ ${#matches[@]} -eq 0 ]]; then
-    log_warn "Skipping window with unresolved app identity '$app_class'"
+  return 0
+}
+
+resolve_desktop_id() {
+  local app_class="${1:-}"
+  [[ -n "$app_class" ]] || return 0
+  load_desktop_index
+  local key="${app_class,,}"
+  if [[ -n "${DESKTOP_CLASS_AMBIGUOUS[$key]:-}" ]]; then
+    log_warn "Skipping window with ambiguous app identity '$app_class': ${DESKTOP_CLASS_AMBIG_LIST[$key]}"
+  elif [[ -n "${DESKTOP_CLASS_INDEX[$key]:-}" ]]; then
+    printf '%s\n' "${DESKTOP_CLASS_INDEX[$key]}"
   else
-    local IFS=,
-    log_warn "Skipping window with ambiguous app identity '$app_class': ${matches[*]}"
+    log_warn "Skipping window with unresolved app identity '$app_class'"
   fi
   return 0
 }
 
 build_snapshot() {
-  local clients_json="$1" monitors_json="$2" active_json="$3"
+  local clients_json="$1" monitors_json="$2" active_json="$3" deadline="${4:-}"
+  if deadline_passed "$deadline"; then
+    log_error "shutdown snapshot deadline exceeded"
+    return 1
+  fi
+  load_desktop_index
   local intermediate
   intermediate=$(jq -c --argjson monitors "$monitors_json" '
     def tobool: if . == null or . == false or . == 0 or . == "" then false else true end;
@@ -215,7 +282,7 @@ build_snapshot() {
             workspace: (.workspace | wsmeta),
             monitor: ($mon.name // null),
             floating: ((.floating // false) | tobool),
-            fullscreen: ((.fullscreen // false) | tobool)
+            fullscreen: ((.fullscreen // false) | if . == true or . == 1 then true else false end)
           }
         + (if ((.floating // false) | tobool) then
              ((try geom($mon) catch null) as $g | if $g == null then {} else {geometry: $g} end)
@@ -230,14 +297,27 @@ build_snapshot() {
       else null end;
     wsmeta' <<<"$active_json") || return 1
 
-  local count i app_class desktop_id
+  local count i app_class desktop_id workspace_id
   count=$(jq 'length' <<<"$intermediate") || return 1
   local -A id_by_index=()
   for ((i = 0; i < count; i++)); do
+    if deadline_passed "$deadline"; then
+      log_error "shutdown snapshot deadline exceeded"
+      return 1
+    fi
     app_class=$(jq -r ".[$i].appClass" <<<"$intermediate")
+    workspace_id=$(jq -r ".[$i].workspace.id // empty" <<<"$intermediate")
+    if [[ "$workspace_id" == "-1" ]]; then
+      log_warn "Skipping window on special workspace -1 (class '$app_class')"
+      continue
+    fi
     desktop_id=$(resolve_desktop_id "$app_class")
     [[ -n "$desktop_id" ]] && id_by_index[$i]="$desktop_id"
   done
+  if deadline_passed "$deadline"; then
+    log_error "shutdown snapshot deadline exceeded"
+    return 1
+  fi
 
   local ids_json='{}' idx
   if [[ ${#id_by_index[@]} -gt 0 ]]; then
@@ -290,7 +370,7 @@ capture_snapshot() {
       activeworkspace) active="$out" ;;
     esac
   done
-  build_snapshot "$clients" "$monitors" "$active"
+  build_snapshot "$clients" "$monitors" "$active" "$deadline"
 }
 
 parse_logind_signal() {
@@ -320,6 +400,17 @@ shutdown_deadline() {
   deadline=$(awk -v now="$now_val" -v usec="$delay_usec" -v margin="$SHUTDOWN_SAFETY_MARGIN_SECONDS" 'BEGIN{printf "%.6f", now + usec / 1000000 - margin}')
   awk -v now="$now_val" -v dl="$deadline" 'BEGIN{exit !(dl > now)}' || return 1
   printf '%s\n' "$deadline"
+}
+
+pid_alive() {
+  local pid="${1:-}" state=""
+  [[ -n "$pid" ]] || return 1
+  kill -0 "$pid" 2>/dev/null || return 1
+  if [[ -r "/proc/$pid/status" ]]; then
+    state=$(awk '/^State:/{print $2; exit}' "/proc/$pid/status" 2>/dev/null)
+    [[ "$state" == "Z" || "$state" == "X" || "$state" == "x" ]] && return 1
+  fi
+  return 0
 }
 
 kill_tree() {
@@ -397,7 +488,7 @@ handle_shutdown_event() {
     start_delay_inhibitor || true
     return 0
   fi
-  if [[ -z "${INHIBITOR_PID:-}" ]]; then
+  if [[ -z "${INHIBITOR_PID:-}" ]] || ! pid_alive "$INHIBITOR_PID"; then
     clear_snapshot_eligibility "$SNAPSHOT_PATH" || log_error "Could not clear stale snapshot eligibility"
     log_warn "No logind delay inhibitor; skipping clean-shutdown snapshot"
     return 0
@@ -405,8 +496,11 @@ handle_shutdown_event() {
   [[ -n "$signal_time" ]] || signal_time=$(now_epoch)
   local marker_cleared=0 success=0 deadline="" delay=""
   if delay=$(logind_delay_max_usec) && deadline=$(shutdown_deadline "$delay" "$signal_time"); then
-    clear_snapshot_eligibility "$SNAPSHOT_PATH" "$deadline" || log_error "Could not clear stale snapshot eligibility"
-    marker_cleared=1
+    if clear_snapshot_eligibility "$SNAPSHOT_PATH" "$deadline"; then
+      marker_cleared=1
+    else
+      log_error "Could not clear stale snapshot eligibility"
+    fi
     local payload="" eligible_payload=""
     if payload=$(capture_snapshot "$deadline"); then
       if eligible_payload=$(jq -c '.eligible = true' <<<"$payload") && write_snapshot "$eligible_payload" "$SNAPSHOT_PATH" "$deadline"; then
@@ -423,17 +517,167 @@ handle_shutdown_event() {
     fi
   fi
   release_delay_inhibitor
-  start_delay_inhibitor || true
+  return 0
+}
+
+# Event producers are tracked separately (own PID + fd + FIFO) so that the
+# death of one (e.g. gdbus monitor) is noticed, logged and restarted instead
+# of silently losing PrepareForShutdown signals. Producer stderr is inherited.
+start_hypr_producer() {
+  (nc -U "$HYPR_SOCKET" >"$HYPR_FIFO") &
+  HYPR_PID=$!
+  exec 3<"$HYPR_FIFO"
+  HYPR_OPEN=1
+  HYPR_STARTED_AT=$(now_epoch)
+}
+
+start_login_producer() {
+  (gdbus monitor --system --dest org.freedesktop.login1 --object-path /org/freedesktop/login1 >"$LOGIND_FIFO") &
+  LOGIN_PID=$!
+  exec 4<"$LOGIND_FIFO"
+  LOGIN_OPEN=1
+  LOGIN_STARTED_AT=$(now_epoch)
+}
+
+mark_producer_dead() {
+  local kind="$1"
+  local label old_pid started backoff now_val life new_restart new_backoff
+  case "$kind" in
+    HYPR)
+      label="Hyprland event"
+      old_pid="$HYPR_PID"
+      started="$HYPR_STARTED_AT"
+      backoff="$HYPR_BACKOFF"
+      ;;
+    LOGIN)
+      label="logind monitor"
+      old_pid="$LOGIN_PID"
+      started="$LOGIN_STARTED_AT"
+      backoff="$LOGIN_BACKOFF"
+      ;;
+    *) return 0 ;;
+  esac
+  now_val=$(now_epoch)
+  life=$(awk -v now="$now_val" -v start="$started" 'BEGIN{print (start > 0 ? now - start : 0)}')
+  if awk -v life="$life" 'BEGIN{exit !(life >= 10)}'; then
+    backoff=0.5
+  fi
+  log_warn "$label producer exited; will restart"
+  new_restart=$(epoch_add "$now_val" "$backoff")
+  new_backoff=$(awk -v b="$backoff" 'BEGIN{n = b * 2; print (n > 5 ? 5 : n)}')
+  case "$kind" in
+    HYPR)
+      exec 3<&- || true
+      HYPR_OPEN=0
+      HYPR_PID=""
+      HYPR_STARTED_AT=0
+      HYPR_RESTART_AT="$new_restart"
+      HYPR_BACKOFF="$new_backoff"
+      ;;
+    LOGIN)
+      exec 4<&- || true
+      LOGIN_OPEN=0
+      LOGIN_PID=""
+      LOGIN_STARTED_AT=0
+      LOGIN_RESTART_AT="$new_restart"
+      LOGIN_BACKOFF="$new_backoff"
+      ;;
+  esac
+  [[ -n "$old_pid" ]] && wait "$old_pid" 2>/dev/null || true
+  return 0
+}
+
+check_producers() {
+  local now_val
+  if [[ $HYPR_OPEN -eq 1 ]] && ! pid_alive "$HYPR_PID"; then
+    mark_producer_dead HYPR
+  fi
+  if [[ $LOGIN_OPEN -eq 1 ]] && ! pid_alive "$LOGIN_PID"; then
+    mark_producer_dead LOGIN
+  fi
+  now_val=$(now_epoch)
+  if [[ $HYPR_OPEN -eq 0 ]] && awk -v now="$now_val" -v at="$HYPR_RESTART_AT" 'BEGIN{exit !(now >= at)}'; then
+    log_info "Restarting Hyprland event producer"
+    start_hypr_producer
+  fi
+  if [[ $LOGIN_OPEN -eq 0 ]] && awk -v now="$now_val" -v at="$LOGIN_RESTART_AT" 'BEGIN{exit !(now >= at)}'; then
+    log_info "Restarting logind monitor producer"
+    start_login_producer
+  fi
+  return 0
+}
+
+process_event_line() {
+  local kind="$1" line="$2"
+  if [[ "$kind" == "LOGIN" ]]; then
+    local parsed signal_time
+    parsed=$(parse_logind_signal "$line")
+    if [[ -n "$parsed" ]]; then
+      signal_time=$(now_epoch)
+      if [[ "$parsed" == "true" ]]; then
+        SHUTDOWN_PENDING=1
+        CAPTURE_DIRTY=0
+        CAPTURE_DEADLINE=""
+      else
+        SHUTDOWN_PENDING=0
+      fi
+      handle_shutdown_event "$parsed" "$signal_time"
+    fi
+    return 0
+  fi
+  if [[ $SHUTDOWN_PENDING -eq 0 ]] && is_relevant_event "$line"; then
+    CAPTURE_DIRTY=1
+    CAPTURE_DEADLINE=$(epoch_add "$(now_epoch)" "$DEBOUNCE_SECONDS")
+  fi
+  return 0
+}
+
+do_debounced_capture() {
+  CAPTURE_DIRTY=0
+  CAPTURE_DEADLINE=""
+  if [[ -z "${INHIBITOR_PID:-}" ]] || ! pid_alive "$INHIBITOR_PID"; then
+    INHIBITOR_PID=""
+    start_delay_inhibitor || true
+  fi
+  if [[ $SESSION_TOUCHED -eq 0 ]]; then
+    clear_snapshot_eligibility "$SNAPSHOT_PATH" || log_error "Could not clear stale snapshot eligibility"
+    SESSION_TOUCHED=1
+  fi
+  local payload=""
+  if payload=$(capture_snapshot); then
+    write_snapshot "$payload" "$SNAPSHOT_PATH" || log_error "Could not write a Hyprland session snapshot"
+  else
+    log_error "Could not write a Hyprland session snapshot"
+  fi
   return 0
 }
 
 stop_producers() {
-  if [[ -n "${PRODUCER_PID:-}" ]]; then
-    local pid="$PRODUCER_PID"
-    PRODUCER_PID=""
+  if [[ -n "${HYPR_PID:-}" ]]; then
+    local pid="$HYPR_PID"
+    HYPR_PID=""
     kill_tree "$pid" TERM
     wait "$pid" 2>/dev/null || true
   fi
+  if [[ -n "${LOGIN_PID:-}" ]]; then
+    local login_pid="$LOGIN_PID"
+    LOGIN_PID=""
+    kill_tree "$login_pid" TERM
+    wait "$login_pid" 2>/dev/null || true
+  fi
+  if [[ "${HYPR_OPEN:-0}" -eq 1 ]]; then
+    exec 3<&- || true
+    HYPR_OPEN=0
+  fi
+  if [[ "${LOGIN_OPEN:-0}" -eq 1 ]]; then
+    exec 4<&- || true
+    LOGIN_OPEN=0
+  fi
+  if [[ -n "${PRODUCER_DIR:-}" && -d "${PRODUCER_DIR:-}" ]]; then
+    rm -rf -- "$PRODUCER_DIR"
+    PRODUCER_DIR=""
+  fi
+  return 0
 }
 
 cleanup_on_signal() {
@@ -452,67 +696,60 @@ main() {
   SNAPSHOT_PATH=$(snapshot_path)
   clear_snapshot_eligibility "$SNAPSHOT_PATH" || log_error "Could not clear stale snapshot eligibility at startup"
 
-  local debounce="${SESSION_DEBOUNCE_SECONDS:-0.5}"
-  if ! [[ "$debounce" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
-    log_warn "Invalid SESSION_DEBOUNCE_SECONDS '$debounce'; using 0.5"
-    debounce=0.5
+  DEBOUNCE_SECONDS="${SESSION_DEBOUNCE_SECONDS:-0.5}"
+  if ! [[ "$DEBOUNCE_SECONDS" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+    log_warn "Invalid SESSION_DEBOUNCE_SECONDS '$DEBOUNCE_SECONDS'; using 0.5"
+    DEBOUNCE_SECONDS=0.5
+  fi
+  local read_slice
+  read_slice=$(awk -v d="$DEBOUNCE_SECONDS" 'BEGIN{print (d <= 0 ? 0.05 : (d < 0.1 ? d : 0.1))}')
+
+  PRODUCER_DIR=$(mktemp -d "$runtime_dir/hyprland-session-capture.XXXXXX") || {
+    log_error "Could not create producer directory under $runtime_dir"
+    return 1
+  }
+  HYPR_FIFO="$PRODUCER_DIR/hypr.fifo"
+  LOGIND_FIFO="$PRODUCER_DIR/logind.fifo"
+  HYPR_SOCKET="$runtime_dir/hypr/$signature/.socket2.sock"
+  if ! mkfifo "$HYPR_FIFO" "$LOGIND_FIFO"; then
+    log_error "Could not create producer FIFOs"
+    trap cleanup_on_signal TERM INT
+    stop_producers
+    return 1
   fi
 
   trap cleanup_on_signal TERM INT
-  exec 3< <(nc -U "$runtime_dir/hypr/$signature/.socket2.sock" & gdbus monitor --system --dest org.freedesktop.login1 --object-path /org/freedesktop/login1 2>/dev/null & wait)
-  PRODUCER_PID=$!
+  start_hypr_producer
+  start_login_producer
 
   start_delay_inhibitor || true
 
-  local dirty=0 shutdown_pending=0 session_touched=0 deadline="" line="" rc=0
-  local parsed="" signal_time="" payload=""
+  local kind="" fd=3 line="" rc=0
   while true; do
-    IFS= read -r -t "$debounce" -u 3 line
-    rc=$?
-    if [[ $rc -eq 0 ]]; then
-      parsed=$(parse_logind_signal "$line")
-      if [[ -n "$parsed" ]]; then
-        signal_time=$(now_epoch)
-        if [[ "$parsed" == "true" ]]; then
-          shutdown_pending=1
-          dirty=0
-          deadline=""
-        else
-          shutdown_pending=0
-        fi
-        handle_shutdown_event "$parsed" "$signal_time"
-        continue
+    for kind in HYPR LOGIN; do
+      if [[ "$kind" == "HYPR" ]]; then
+        [[ $HYPR_OPEN -eq 1 ]] || continue
+        fd=3
+      else
+        [[ $LOGIN_OPEN -eq 1 ]] || continue
+        fd=4
       fi
-      if [[ $shutdown_pending -eq 0 ]] && is_relevant_event "$line"; then
-        dirty=1
-        deadline=$(epoch_add "$(now_epoch)" "$debounce")
+      IFS= read -r -t "$read_slice" -u "$fd" line
+      rc=$?
+      if [[ $rc -eq 0 ]]; then
+        process_event_line "$kind" "$line"
+        line=""
+      elif ((rc > 128)); then
+        : # read timeout: fall through to wake checks
+      else
+        mark_producer_dead "$kind"
       fi
-      continue
+    done
+    check_producers
+    if [[ $CAPTURE_DIRTY -eq 1 && -n "$CAPTURE_DEADLINE" ]] && deadline_passed "$CAPTURE_DEADLINE"; then
+      do_debounced_capture
     fi
-    if ((rc > 128)); then
-      if [[ $dirty -eq 1 && -n "$deadline" ]] && deadline_passed "$deadline"; then
-        dirty=0
-        deadline=""
-        if [[ $session_touched -eq 0 ]]; then
-          clear_snapshot_eligibility "$SNAPSHOT_PATH" || log_error "Could not clear stale snapshot eligibility"
-          session_touched=1
-        fi
-        if payload=$(capture_snapshot); then
-          write_snapshot "$payload" "$SNAPSHOT_PATH" || log_error "Could not write a Hyprland session snapshot"
-        else
-          log_error "Could not write a Hyprland session snapshot"
-        fi
-      fi
-      continue
-    fi
-    log_warn "Hyprland/logind event stream closed"
-    break
   done
-
-  release_delay_inhibitor
-  stop_producers
-  exec 3<&- || true
-  return 0
 }
 
 if [[ "${BASH_SOURCE[0]}" == "${0:-}" ]]; then

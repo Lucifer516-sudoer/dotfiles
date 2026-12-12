@@ -5,7 +5,9 @@ set -uo pipefail
 log_msg() {
   local level="$1"
   shift
-  printf '%s %s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$level" "$*" >&2
+  local msg
+  msg=$(printf '%s' "$*" | tr -d '\001-\037\177')
+  printf '%s %s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$level" "$msg" >&2
 }
 log_info() { log_msg INFO "$@"; }
 log_warn() { log_msg WARN "$@"; }
@@ -18,6 +20,9 @@ valid_seconds() {
 }
 
 main() {
+  if [[ -z "${SESSION_KEEP_PATH:-}" ]]; then
+    export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin:/bin
+  fi
   local scripts_dir=""
   local source_path="${BASH_SOURCE[0]}"
   if command -v readlink >/dev/null 2>&1; then
@@ -40,7 +45,7 @@ main() {
   local deadline now_val remaining sleep_arg
   deadline=$(awk -v now="$(now_epoch)" -v t="$timeout_seconds" 'BEGIN{printf "%.6f", now + t}')
   while true; do
-    if hyprctl -j clients >/dev/null 2>&1; then
+    if timeout 2 hyprctl -j clients >/dev/null 2>&1; then
       break
     fi
     now_val=$(now_epoch)

@@ -311,12 +311,136 @@ test_valid_existing_snapshot_cleared_at_startup() {
   return 0
 }
 
+test_producer_death_logged_and_restarted() {
+  setup_capture_env
+  trap cleanup_tmp EXIT
+  local fake_bin="$TMP/fake-bin"
+  export FAKE_GDBUS_COUNT="$TMP/gdbus-count"
+  printf '0' >"$FAKE_GDBUS_COUNT"
+  cat >"$fake_bin/gdbus" <<'EOF'
+#!/usr/bin/env bash
+count=0
+[[ -f "$FAKE_GDBUS_COUNT" ]] && count=$(cat "$FAKE_GDBUS_COUNT")
+printf '%s' $((count + 1)) >"$FAKE_GDBUS_COUNT"
+printf 'fake gdbus boom\n' >&2
+exit 1
+EOF
+  chmod +x "$fake_bin/gdbus"
+  start_capture
+  wait_for_eligible false || { printf '  events were not processed while gdbus died\n'; cat "$TMP/capture.log" >&2; return 1; }
+  local count=0 waited=0
+  while [[ $waited -lt 50 ]]; do
+    count=$(cat "$FAKE_GDBUS_COUNT")
+    [[ "$count" -ge 2 ]] && break
+    sleep 0.1
+    waited=$((waited + 1))
+  done
+  local log_content
+  log_content=$(cat "$TMP/capture.log")
+  stop_capture
+  [[ "$count" -ge 2 ]] || { printf '  gdbus was not restarted (count=%s)\n' "$count" >&2; return 1; }
+  assert_contains "$log_content" "logind monitor producer exited" "gdbus death logged" || return 1
+  assert_contains "$log_content" "fake gdbus boom" "producer stderr not discarded" || return 1
+  return 0
+}
+
+test_failed_final_save_stays_ineligible() {
+  setup_capture_env
+  trap cleanup_tmp EXIT
+  local fake_bin="$TMP/fake-bin"
+  cat >"$fake_bin/hyprctl" <<'EOF'
+#!/usr/bin/env bash
+query="${@: -1}"
+case "$query" in
+  clients) exit 1 ;;
+  monitors) cat "$FAKE_MONITORS" ;;
+  activeworkspace) cat "$FAKE_ACTIVE" ;;
+  *) printf '[]\n' ;;
+esac
+EOF
+  chmod +x "$fake_bin/hyprctl"
+  : >"$FAKE_EVENTS"
+  printf '0.4\t/org/freedesktop/login1: org.freedesktop.login1.Manager.PrepareForShutdown (true,)\n' >"$FAKE_GDBUS_LINES"
+  start_capture
+  local waited=0 found=0
+  while [[ $waited -lt 50 ]]; do
+    if grep -q "Could not save an eligible shutdown snapshot" "$TMP/capture.log" 2>/dev/null; then
+      found=1
+      break
+    fi
+    sleep 0.1
+    waited=$((waited + 1))
+  done
+  local state="absent" log_content
+  [[ -f "$SNAPSHOT" ]] && state=$(jq -r 'if .eligible == true then "true" else "false" end' "$SNAPSHOT" 2>/dev/null)
+  log_content=$(cat "$TMP/capture.log")
+  stop_capture
+  assert_eq "$found" 1 "failed final save was logged" || return 1
+  [[ "$state" != "true" ]] || { printf '  snapshot must not be eligible after failed save\n' >&2; return 1; }
+  assert_contains "$log_content" "hyprctl -j clients failed" "clients failure logged" || return 1
+  return 0
+}
+
+test_inhibitor_retry_on_debounced_capture() {
+  setup_capture_env
+  trap cleanup_tmp EXIT
+  local fake_bin="$TMP/fake-bin"
+  export FAKE_INHIBIT_COUNT="$TMP/inhibit-count"
+  printf '0' >"$FAKE_INHIBIT_COUNT"
+  cat >"$fake_bin/systemd-inhibit" <<'EOF'
+#!/usr/bin/env bash
+count=0
+[[ -f "$FAKE_INHIBIT_COUNT" ]] && count=$(cat "$FAKE_INHIBIT_COUNT")
+count=$((count + 1))
+printf '%s' "$count" >"$FAKE_INHIBIT_COUNT"
+if [[ $count -lt 2 ]]; then
+  exit 1
+fi
+exec sleep 30
+EOF
+  chmod +x "$fake_bin/systemd-inhibit"
+  start_capture
+  wait_for_eligible false || return 1
+  sleep 0.3
+  local count
+  count=$(cat "$FAKE_INHIBIT_COUNT")
+  stop_capture
+  [[ "$count" -ge 2 ]] || { printf '  inhibitor was not retried on debounced capture (count=%s)\n' "$count" >&2; return 1; }
+  return 0
+}
+
+test_newline_in_class_no_forged_log_line() {
+  setup_capture_env
+  trap cleanup_tmp EXIT
+  local evil_cls
+  evil_cls=$(printf 'Evil\nFORGED-LINE')
+  jq -n --arg cls "$evil_cls" '[{address:"0x999", class:$cls, workspace:{id:1, name:"1"}, monitor:2, floating:false, fullscreen:0}]' >"$FAKE_CLIENTS"
+  start_capture
+  wait_for_eligible false || return 1
+  local log_content
+  log_content=$(cat "$TMP/capture.log")
+  local client_count
+  client_count=$(jq -r '.clients | length' "$SNAPSHOT")
+  stop_capture
+  assert_eq "$client_count" 0 "evil-class client skipped" || return 1
+  assert_contains "$log_content" "FORGED-LINE" "class value present in single log line" || return 1
+  if grep -q '^FORGED-LINE' "$TMP/capture.log"; then
+    printf '  newline in class forged a new log line\n' >&2
+    return 1
+  fi
+  return 0
+}
+
 run_test "debounce write is private and excludes private data" test_debounce_write_private_and_no_private_data
 run_test "unknown app is skipped and logged" test_unknown_app_skipped_and_logged
 run_test "PrepareForShutdown true marks eligible" test_prepare_true_marks_eligible
 run_test "PrepareForShutdown false after true clears eligibility" test_false_after_true_clears_eligibility
 run_test "invalid existing snapshot cleared at startup" test_invalid_existing_snapshot_cleared_at_startup
 run_test "valid existing snapshot cleared at startup" test_valid_existing_snapshot_cleared_at_startup
+run_test "dead gdbus producer is logged and restarted, events still processed" test_producer_death_logged_and_restarted
+run_test "failed final save stays ineligible" test_failed_final_save_stays_ineligible
+run_test "inhibitor acquisition retried on debounced capture" test_inhibitor_retry_on_debounced_capture
+run_test "newline in class does not forge a log line" test_newline_in_class_no_forged_log_line
 
 printf '\n===== summary =====\n'
 printf 'tests: %d  passed: %d  failed: %d  skipped: %d\n' "$TESTS" "$PASS" "$FAIL" "$SKIP"

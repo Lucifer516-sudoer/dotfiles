@@ -41,6 +41,7 @@ run_test() {
 }
 
 setup_start_env() {
+  export SESSION_KEEP_PATH=1
   TMP=$(mktemp -d)
   export FAKE_COUNTER="$TMP/counter"
   export ORDER_LOG="$TMP/order.log"
