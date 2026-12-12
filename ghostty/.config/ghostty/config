@@ -1,27 +1,27 @@
 # Ghostty does not support `include`; colors are inlined below (Nord theme).
 # Regenerate with: ./scripts/theme-gen nord  (then manually sync colors below)
-background = #121318
-foreground = #e2e2e9
-selection-background = #44464f
-selection-foreground = #e2e2e9
-cursor-color = #b1c5ff
-cursor-text = #121318
-palette = 0=#121318
+background = #0e1415
+foreground = #dde4e4
+selection-background = #3f4949
+selection-foreground = #dde4e4
+cursor-color = #80d4d9
+cursor-text = #0e1415
+palette = 0=#0e1415
 palette = 1=#ffb4ab
-palette = 2=#e0bbdd
-palette = 3=#c0c6dc
-palette = 4=#b1c5ff
-palette = 5=#485d92
-palette = 6=#b1c5ff
-palette = 7=#e2e2e9
-palette = 8=#44464f
+palette = 2=#b6c7e9
+palette = 3=#b1cccd
+palette = 4=#80d4d9
+palette = 5=#00696e
+palette = 6=#80d4d9
+palette = 7=#dde4e4
+palette = 8=#3f4949
 palette = 9=#ffb4ab
-palette = 10=#e0bbdd
-palette = 11=#c0c6dc
-palette = 12=#b1c5ff
-palette = 13=#485d92
-palette = 14=#b1c5ff
-palette = 15=#e2e2e9
+palette = 10=#b6c7e9
+palette = 11=#b1cccd
+palette = 12=#80d4d9
+palette = 13=#00696e
+palette = 14=#80d4d9
+palette = 15=#dde4e4
 
 # Font
 font-family = "JetBrainsMono Nerd Font"

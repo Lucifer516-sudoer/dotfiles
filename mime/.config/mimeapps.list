@@ -385,3 +385,7 @@ application/x-zerosize=sqlitebrowser.desktop
 x-scheme-handler/magnet=freedownloadmanager_magnet_up.desktop
 application/x-bittorrent=freedownloadmanager_torrent.desktop
 x-scheme-handler/antigravity=antigravity.desktop
+x-scheme-handler/github-app=github-handler.desktop
+x-scheme-handler/ghapp=github-handler.desktop
+x-scheme-handler/gh=github-handler.desktop
+x-scheme-handler/excalidraw=excalidraw-desktop-handler.desktop
