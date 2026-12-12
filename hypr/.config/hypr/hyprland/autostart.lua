@@ -13,4 +13,5 @@ hl.on("hyprland.start", function()
     hl.exec_cmd(programs.wl_paste_text);
     hl.exec_cmd(programs.awww_daemon);
     hl.exec_cmd(programs.waybar);
+    hl.exec_cmd("~/.config/hypr/scripts/session_start.sh")
 end)
