@@ -1,5 +1,16 @@
 {
   "/home/lucifer/dev/dotfiles": null,
   "/home/lucifer/dev/me/aphorms-site": null,
-  "/home/lucifer/dev/projects/personal/hobby/books_manager": null
+  "/home/lucifer/dev/projects/personal/hobby/books_manager": null,
+  "/home/lucifer/dev/projects/python/syntiq_mt5": [
+    {
+      "headRefName": "rework/developer-first-wrapper",
+      "number": 7,
+      "title": "Redesign MT5 wrapper architecture and developer documentation",
+      "state": "MERGED",
+      "checksState": "SUCCESS",
+      "url": "https://github.com/Lucifer516-sudoer/syntiq_mt5/pull/7",
+      "headRepositoryOwner": "Lucifer516-sudoer"
+    }
+  ]
 }
