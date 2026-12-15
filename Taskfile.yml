@@ -1,14 +1,28 @@
 # yaml-language-server: $schema=https://taskfile.dev/schema.json
-version: "3"
+
+version: '3'
+
+vars:
+  CONF_DIR: "{{.ROOT_DIR}}/configs"
 
 tasks:
-  waybar:
-    watch: true
-    method: none
-    sources:
-      - "{{.HOME}}/.config/waybar/config.jsonc"
-      - "{{.HOME}}/.config/waybar/style.css"
+  default:
+    desc: list all commands
     cmds:
-      - |
-        pkill waybar || true
-        nohup waybar >/dev/null 2>&1 &
+      - task --list
+    silent: true
+
+  hypr-verify:
+    desc: verifies the hyprland config
+    cmds:
+      - "hyprland -c {{.CONF_DIR}}/hypr/hyprland.lua --verify-config"
+  
+  hypr-run:
+    desc: run the hyprland config
+    cmds:
+      - "hyprland -c {{.CONF_DIR}}/hypr/hyprland.lua "
+  
+  link:
+    desc: link all the configurations
+    cmds:
+      - "/usr/bin/env python scripts/link_files.py"
