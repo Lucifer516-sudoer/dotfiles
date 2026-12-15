@@ -1,0 +1,4 @@
+[links]
+"configs/hypr" = "~/.config/hypr"
+"configs/waybar" = "~/.config/waybar"
+"configs/zsh/.zshrc" = "~/.zshrc"
