@@ -1,5 +1,5 @@
 --
--- modules
+-- components
 --
 require("hyprland.animations")
 require("hyprland.autostart")
