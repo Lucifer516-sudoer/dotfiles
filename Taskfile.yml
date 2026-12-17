@@ -26,3 +26,8 @@ tasks:
     desc: link all the configurations
     cmds:
       - "/usr/bin/env python scripts/link_files.py"
+
+  sync-arch-packages:
+      desc: stores the packages list in the packages folder
+      cmds:
+        - 'bash scripts/list-packages.sh'
