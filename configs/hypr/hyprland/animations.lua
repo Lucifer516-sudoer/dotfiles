@@ -1,32 +1,118 @@
--- Hyprland 0.55+ Lua Configuration
--- Animation curves and rules. Visual/structural inspiration from Omarchy;
--- keys verified against locally installed `hyprctl descriptions`.
--- All decoration/general/misc config lives in looknfeel.lua to avoid
--- conflicting hl.config() calls.
+---
+--- curves
+---
+--- beziers
+hl.curve(
+    "string_of_an_archer",
+    {
+        type = "bezier",
+        points = {
+            { 0.27, 0 }, { 0.58, 1.15 },
+        },
+    }
+)
 
--- Bezier curves for smooth, distinct motion
-hl.curve("default", { type = "bezier", points = { { 0.22, 1.00 }, { 0.36, 1.00 } } })
-hl.curve("smoothInOut", { type = "bezier", points = { { 0.40, 0.00 }, { 0.20, 1.00 } } })
-hl.curve("quick", { type = "bezier", points = { { 0.16, 0.84 }, { 0.44, 1.00 } } })
-hl.curve("pop", { type = "bezier", points = { { 0.20, 1.00 }, { 0.30, 1.00 } } })
-hl.curve("spring", { type = "spring", mass = 1.0, damping = 18, stiffness = 200 })
--- "linear" is a builtin curve name in Hyprland; no need to redefine it.
+hl.curve(
+    "forget_the_string",
+    {
+        type = "bezier",
+        points = {
+            { 0.08, 0.39 }, { 0.98, 0.69 },
+        },
+    }
+)
 
--- Animation rules — enabled and snappy for a lively, riced feel
-hl.animation({ leaf = "global",        enabled = true, speed = 10.0, bezier = "default" })
-hl.animation({ leaf = "border",        enabled = true, speed = 6.0,  bezier = "smoothInOut" })
-hl.animation({ leaf = "windows",       enabled = true, speed = 7.0,  bezier = "smoothInOut" })
-hl.animation({ leaf = "windowsIn",     enabled = true, speed = 6.0,  bezier = "pop",       style = "popin 90%" })
-hl.animation({ leaf = "windowsOut",    enabled = true, speed = 4.0,  bezier = "smoothInOut" })
-hl.animation({ leaf = "fadeIn",        enabled = true, speed = 2.0,  bezier = "quick" })
-hl.animation({ leaf = "fadeOut",       enabled = true, speed = 2.0,  bezier = "quick" })
-hl.animation({ leaf = "fade",          enabled = true, speed = 4.0,  bezier = "smoothInOut" })
-hl.animation({ leaf = "layers",        enabled = true, speed = 5.0,  bezier = "smoothInOut" })
-hl.animation({ leaf = "layersIn",      enabled = true, speed = 5.0,  bezier = "smoothInOut", style = "fade" })
-hl.animation({ leaf = "layersOut",     enabled = true, speed = 3.0,  bezier = "linear",    style = "fade" })
-hl.animation({ leaf = "fadeLayersIn",  enabled = true, speed = 3.0,  bezier = "quick" })
-hl.animation({ leaf = "fadeLayersOut", enabled = true, speed = 2.5,  bezier = "quick" })
-hl.animation({ leaf = "workspaces",    enabled = true, speed = 2.5,  bezier = "smoothInOut", style = "fade" })
-hl.animation({ leaf = "workspacesIn",  enabled = true, speed = 2.0,  bezier = "quick",     style = "fade" })
-hl.animation({ leaf = "workspacesOut", enabled = true, speed = 3.0,  bezier = "smoothInOut", style = "fade" })
-hl.animation({ leaf = "zoomFactor",    enabled = true, speed = 8.0,  bezier = "quick" })
+hl.curve(
+    "the_string_is_moving",
+    {
+        type = "bezier",
+        points = {
+            { 0.73, 0.74 }, { 1, 0.63 },
+        },
+    }
+)
+
+--- springs
+hl.curve("rubber",
+    {
+        type = "spring",
+        mass = 1,
+        stiffness = 70,
+        damping = 10,
+    }
+)
+
+
+----------
+----------
+----------
+
+
+---
+--- animations
+---
+
+--------------
+--- Windows---
+--------------
+
+hl.animation(
+    {
+        leaf = "windowsIn",
+        enabled = true,
+        style = "slide",
+        speed = 4,
+        -- bezier = "string_of_an_archer"
+        spring = "rubber"
+    }
+)
+
+
+hl.animation(
+    {
+        leaf = "windowsOut",
+        enabled = true,
+        style = "gnomed",
+        speed = 3,
+        bezier = "forget_the_string"
+    }
+)
+
+hl.animation(
+    {
+        leaf = "windowsMove",
+        enabled = true,
+        style = "slide",
+        speed = 5,
+        bezier = "the_string_is_moving"
+    }
+)
+
+
+--------------
+--- Fading ---
+--------------
+
+hl.animation(
+    {
+        leaf = "fadeSwitch",
+        enabled = true,
+        speed = 4,
+        bezier = "the_string_is_moving"
+    }
+)
+
+
+
+------------------
+--- Workspace ----
+------------------
+
+hl.animation(
+    {
+        leaf = "workspaces",
+        enabled = true,
+        speed = 5,
+        spring = 'rubber',
+    }
+)
